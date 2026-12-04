@@ -1,0 +1,3 @@
+#!/bin/bash
+# no-op: the bsub shim runs jobs synchronously
+exit 0

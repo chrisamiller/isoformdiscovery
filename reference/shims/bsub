@@ -1,0 +1,37 @@
+#!/bin/bash
+# bsub shim for local reference runs: runs the job synchronously in docker,
+# as the calling uid (like LSF's docker integration), with the project dir
+# bind-mounted at the same path. Writes LSF-style "Exited with exit code N"
+# to the log on failure so the pipeline's grep checks still work.
+set -u
+img="" log=/dev/null err="" cpus=1
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -a)  img=$(sed -E "s/^docker\(['\"]?([^'\")]*)['\"]?\)$/\1/" <<<"$2"); shift 2 ;;
+        -oo|-o) log=$2; shift 2 ;;
+        -eo|-e) err=$2; shift 2 ;;
+        -n)  cpus=$2; shift 2 ;;
+        -J|-G|-q|-M|-R|-g) shift 2 ;;
+        -R*|-M*|-n*) shift ;;
+        *) break ;;
+    esac
+done
+[[ -z $err ]] && err=$log
+[[ -n $img ]] || { echo "bsub shim: no -a docker(...) given" >&2; exit 1; }
+(( cpus > ${SHIM_MAX_CPUS:-4} )) && cpus=${SHIM_MAX_CPUS:-4}
+
+if [[ $# -eq 1 ]]; then set -- /bin/bash -c "$1"; fi   # single string: run through a shell, like LSF
+
+errtmp=$(mktemp)
+echo "bsub shim: [$img] $*" >&2
+docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" \
+    --cpus "$cpus" -e HOME=/tmp -e LC_ALL=C \
+    -v "$SHIM_MOUNT:$SHIM_MOUNT" -w "$PWD" \
+    "$img" "$@" >"$log" 2>"$errtmp"
+rc=$?
+cat "$errtmp" >>"$err"; rm -f "$errtmp"
+if [[ $rc -ne 0 ]]; then
+    echo "Exited with exit code $rc." >>"$log"
+    echo "bsub shim: job FAILED (exit $rc), see $log" >&2
+fi
+echo "Job <$$> is submitted to queue <shim>."

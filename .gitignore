@@ -1,0 +1,16 @@
+# Nextflow run state and outputs
+work*/
+results*/
+.nextflow/
+.nextflow.log*
+logs/
+nf_test.*
+*.log
+.conda_create.log
+
+# generated test data (rebuild with test/make_test_data.sh) and reference run outputs
+test_data/
+reference/run/
+reference/run2/
+
+.DS_Store
